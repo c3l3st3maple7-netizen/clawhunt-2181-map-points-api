@@ -1,0 +1,19 @@
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial member-map schema
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0001_initial -> , initial member-map schema
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial member-map schema
+PostgreSQL: PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 10.2.1 20210130 (Red Hat 10.2.1-11), 64-bit
+database: clawhunt_2181_rt
+upgrade head: OK
+downgrade base: OK
+tables removed on downgrade: OK
+upgrade head (round trip): OK
+tables: alembic_version, enterprise_geo, enterprises, map_streets, resources
+indexes: ix_enterprise_geo_street_status, ix_enterprises_site_deleted, ix_map_streets_bbox, ix_resources_live, ix_resources_tags_gin, uq_enterprise_geo_enterprise, uq_map_streets_site_code
+alembic revision: 0001_initial
+RESULT: PASS

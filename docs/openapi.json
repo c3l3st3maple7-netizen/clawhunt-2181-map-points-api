@@ -1,0 +1,500 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Member Space · Mini Map API (S3-MINI-042)",
+    "description": "Guest-accessible endpoints behind the member mini-program map. Points are street centres only; enterprise coordinates, contact details and office addresses are never exposed.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/mini/map/points": {
+      "get": {
+        "tags": [
+          "mini-map"
+        ],
+        "summary": "Street points inside the viewport",
+        "operationId": "points_api_mini_map_points_get",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "min_lng,min_lat,max_lng,max_lat — WGS84; each axis span ≤ 2°",
+              "examples": [
+                "121.40,31.20,121.50,31.30"
+              ],
+              "title": "Bbox"
+            },
+            "description": "min_lng,min_lat,max_lng,max_lat — WGS84; each axis span ≤ 2°"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resource type filter (supply / demand)",
+              "title": "Type"
+            },
+            "description": "Resource type filter (supply / demand)"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resource category filter",
+              "title": "Category"
+            },
+            "description": "Resource category filter"
+          },
+          {
+            "name": "industry_tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated industry tags — matches any (OR)",
+              "title": "Industry Tags"
+            },
+            "description": "Comma-separated industry tags — matches any (OR)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "BBOX_MALFORMED / BBOX_OUT_OF_RANGE / BBOX_TOO_LARGE"
+          }
+        }
+      }
+    },
+    "/api/mini/map/streets/{street_code}/enterprises": {
+      "get": {
+        "tags": [
+          "mini-map"
+        ],
+        "summary": "Enterprise cards of one street (cursor paginated)",
+        "operationId": "street_enterprises_api_mini_map_streets__street_code__enterprises_get",
+        "parameters": [
+          {
+            "name": "street_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Street Code"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from next_cursor",
+              "title": "Cursor"
+            },
+            "description": "Opaque cursor from next_cursor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Page size (default 10, never above the configured maximum of 50)",
+              "title": "Limit"
+            },
+            "description": "Page size (default 10, never above the configured maximum of 50)"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "industry_tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Industry Tags"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnterprisePageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "STREET_NOT_FOUND"
+          },
+          "422": {
+            "description": "CURSOR_INVALID / CURSOR_MISMATCH"
+          }
+        }
+      }
+    },
+    "/api/mini/map/streets": {
+      "get": {
+        "tags": [
+          "mini-map"
+        ],
+        "summary": "Street dictionary for filter panels and enterprise maintenance",
+        "operationId": "streets_api_mini_map_streets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StreetOut"
+                  },
+                  "type": "array",
+                  "title": "Response Streets Api Mini Map Streets Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_debug/cache": {
+      "get": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Cache State",
+        "operationId": "cache_state__debug_cache_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Cache State  Debug Cache Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Cache Clear",
+        "operationId": "cache_clear__debug_cache_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Cache Clear  Debug Cache Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Healthz",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EnterpriseCardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url"
+          },
+          "industry_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Industry Tags"
+          },
+          "member_level": {
+            "type": "string",
+            "title": "Member Level"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "resource_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Resource Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "short_name",
+          "logo_url",
+          "industry_tags",
+          "member_level",
+          "verified",
+          "resource_count"
+        ],
+        "title": "EnterpriseCardOut",
+        "description": "Exactly the seven fields the ticket allows: no contact, no office address."
+      },
+      "EnterprisePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EnterpriseCardOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Opaque keyset cursor; null means this is the last page"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "EnterprisePageOut"
+      },
+      "PointOut": {
+        "properties": {
+          "street_code": {
+            "type": "string",
+            "title": "Street Code",
+            "description": "Street business code (map_streets.code)"
+          },
+          "street_name": {
+            "type": "string",
+            "title": "Street Name",
+            "description": "Street display name"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat",
+            "description": "Street centre latitude — never an enterprise coordinate"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng",
+            "description": "Street centre longitude — never an enterprise coordinate"
+          },
+          "enterprise_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Enterprise Count",
+            "description": "Geo-ok enterprises in the street (with a matching resource when filtered)"
+          },
+          "resource_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Resource Count",
+            "description": "Matching live resources in the street (0 when none are on the shelf)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "street_code",
+          "street_name",
+          "lat",
+          "lng",
+          "enterprise_count",
+          "resource_count"
+        ],
+        "title": "PointOut",
+        "description": "One street point. Latitude/longitude are always the street centre."
+      },
+      "PointsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PointOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "True when more than 300 street points exist inside the bbox",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PointsOut"
+      },
+      "StreetOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "district_name": {
+            "type": "string",
+            "title": "District Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "district_name"
+        ],
+        "title": "StreetOut"
+      }
+    }
+  }
+}
