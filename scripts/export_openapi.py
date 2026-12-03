@@ -20,7 +20,17 @@ DOCS = ROOT / "docs"
 
 
 def main() -> None:
-    app = create_app()
+    try:
+        app = create_app()
+    except ValueError as exc:
+        raise SystemExit(
+            f"{exc}\n"
+            "This service reads every setting from the environment, so export values first:\n"
+            "  DATABASE_URL='postgresql+psycopg://localhost/clawhunt_2181' \\\n"
+            "  MAP_CURSOR_SECRET='any-value-of-16-or-more-characters' \\\
+"
+            "  python scripts/export_openapi.py"
+        ) from exc
     spec = app.openapi()
     DOCS.mkdir(exist_ok=True)
     (DOCS / "openapi.json").write_text(

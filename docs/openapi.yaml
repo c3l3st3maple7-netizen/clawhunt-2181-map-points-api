@@ -149,36 +149,6 @@ paths:
                   $ref: '#/components/schemas/StreetOut'
                 type: array
                 title: Response Streets Api Mini Map Streets Get
-  /_debug/cache:
-    get:
-      tags:
-      - debug
-      summary: Cache State
-      operationId: cache_state__debug_cache_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                additionalProperties: true
-                type: object
-                title: Response Cache State  Debug Cache Get
-    delete:
-      tags:
-      - debug
-      summary: Cache Clear
-      operationId: cache_clear__debug_cache_delete
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                additionalProperties:
-                  type: string
-                type: object
-                title: Response Cache Clear  Debug Cache Delete
   /healthz:
     get:
       tags:

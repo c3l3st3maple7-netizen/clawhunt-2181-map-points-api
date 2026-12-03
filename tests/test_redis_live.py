@@ -123,7 +123,8 @@ def test_points_endpoint_is_served_from_real_redis(settings, session_factory, cl
     assert state["backend"] == "redis"
     assert state["misses"] == 1
     assert state["hits"] == 1
-    assert len(state["keys"]) == 1
-    key = state["keys"][0]
-    ttl = cache.client.ttl(key)
+    assert state["entries"] == 1
+    keys = list(cache.client.scan_iter(match=f"{cache.prefix}*"))
+    assert len(keys) == 1
+    ttl = cache.client.ttl(keys[0])
     assert 0 < ttl <= 300

@@ -55,9 +55,10 @@ def test_redis_cache_miss_and_clear():
     assert cache.stats()["misses"] == 1
     cache.set("a", [1, 2, 3])
     cache.set("b", {"x": 1})
-    assert len(cache.stats()["keys"]) == 2
+    assert cache.stats()["entries"] == 2
     cache.clear()
-    assert cache.stats()["keys"] == []
+    assert cache.stats()["entries"] == 0
+    assert "keys" not in cache.stats()
 
 
 def test_redis_cache_survives_outage():
@@ -82,10 +83,9 @@ def test_in_memory_cache_is_lru_bounded():
     cache = InMemoryTTLCache(ttl=300, max_entries=3)
     for index in range(4):
         cache.set(f"k{index}", index)
-    keys = cache.stats()["keys"]
-    assert len(keys) == 3
-    assert "k0" not in keys
+    assert cache.stats()["entries"] == 3
     assert cache.get("k0") is None
+    assert cache.get("k1") is not None
 
 
 def test_in_memory_cache_get_refreshes_lru_order():
@@ -94,8 +94,10 @@ def test_in_memory_cache_get_refreshes_lru_order():
         cache.set(f"k{index}", index)
     cache.get("k0")
     cache.set("k3", 3)
-    assert "k0" in cache.stats()["keys"]
-    assert "k1" not in cache.stats()["keys"]
+    # k0 was refreshed, so k1 is the evicted entry
+    assert cache.get("k0") is not None
+    assert cache.get("k1") is None
+    assert cache.stats()["entries"] == 3
 
 
 def test_make_cache_falls_back_to_memory_when_redis_is_unreachable():

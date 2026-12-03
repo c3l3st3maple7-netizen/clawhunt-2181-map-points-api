@@ -84,10 +84,13 @@ GET /api/mini/map/streets/S001/enterprises?cursor=&limit=10&type=&category=&indu
 Returns `[{code, name, district_name}]` ordered by `code`, excluding
 soft-deleted streets. Used by the filter panel and enterprise maintenance.
 
-Ops endpoints: `GET /healthz` (DB check), `GET /_debug/cache` (hit/miss/key
-counters), `DELETE /_debug/cache` (invalidate). Debug routes answer 404 unless
-`MAP_DEBUG=true`; the default is off so a production deploy does not expose
-them.
+Ops endpoints: `GET /healthz` (DB check) is always available. `GET /_debug/cache`
+(hit/miss/entry counters) and `DELETE /_debug/cache` (invalidate) are **not
+registered at all** unless `MAP_DEBUG=true`, so a production deploy has no such
+path even to probe (404, and absent from OpenAPI). The counters never return
+cache keys (they derive from callers' bboxes and filters); clearing is
+destructive and additionally requires the `X-Debug-Token` header matching
+`MAP_DEBUG_TOKEN` — without it the answer is `403 DEBUG_TOKEN_REQUIRED`.
 
 OpenAPI: served at `/docs` and `/openapi.json`; exported snapshots live in
 `docs/openapi.json` and `docs/openapi.yaml`.
@@ -115,8 +118,9 @@ OpenAPI: served at `/docs` and `/openapi.json`; exported snapshots live in
   specifies. The Redis path is also exercised against a **real server** (native
   TTL, namespaced invalidation, endpoint path) in `docs/redis-live.txt` via the
   opt-in `tests/test_redis_live.py`.
-* `GET /_debug/cache` exposes `hits`, `misses`, `keys`, `backend`, `ttl_seconds`
-  for observability and is what the tests assert against.
+* `GET /_debug/cache` (only when `MAP_DEBUG=true`) exposes `hits`, `misses`,
+  `entries`, `backend`, `ttl_seconds` for observability and is what the tests
+  assert against; it deliberately returns no key material.
 
 ---
 
@@ -166,35 +170,49 @@ python -m app.seed
 uvicorn app.main:app --port 8000
 ```
 
-Configuration is read **only** from environment variables:
-`DATABASE_URL`, `REDIS_URL`, `MAP_CACHE_TTL_SECONDS`, `MAP_MAX_POINTS`
-(1–300 — the ticket's cap can be lowered, never raised), `MAP_DEBUG`,
-`MAP_CURSOR_SECRET`, `MAP_ORG_ID`, `MAP_SITE_ID`. `docker compose up -d db`
-uses the platform image `pgvector/pgvector:pg16` (PostgreSQL 16 with pgvector
-available); this ticket stores no vectors, so no extension is enabled.
+Configuration is read **only** from environment variables, and the two
+secrets have **no default in the code**: `DATABASE_URL` and `MAP_CURSOR_SECRET`
+(at least 16 characters) must be set, otherwise startup fails with an explicit
+message. Optional: `REDIS_URL`, `MAP_CACHE_TTL_SECONDS`, `MAP_MAX_POINTS`
+(1–300 — the ticket's cap can be lowered, never raised), `MAP_ORG_ID`,
+`MAP_SITE_ID`, `MAP_DEBUG` (default `false`) and `MAP_DEBUG_TOKEN` (required
+whenever `MAP_DEBUG=true`). `docker compose up -d db` uses the platform image
+`pgvector/pgvector:pg16` (PostgreSQL 16 with pgvector available); this ticket
+stores no vectors, so no extension is enabled.
 
 ---
 
 ## 5. Tests
 
 ```bash
-pytest -q                      # 170 tests (164 when no live Redis is configured)
+pytest -q                      # 175 tests (169 when no live Redis is configured)
 ruff check app tests alembic   # lint
 ruff format --check app tests alembic
 mypy app                       # types
 python scripts/pg_roundtrip.py # alembic upgrade -> downgrade -> upgrade on PG16
-python scripts/export_openapi.py  # refresh docs/openapi.json|yaml
+DATABASE_URL=... MAP_CURSOR_SECRET=... python scripts/export_openapi.py  # refresh docs/openapi.json|yaml
 DATABASE_URL=... bash scripts/live_smoke.sh  # real HTTP smoke test (uvicorn)
 ```
 
-The suite runs against **PostgreSQL 16**, never SQLite:
+The suite runs against **PostgreSQL 16**, never SQLite, and it needs **no
+network and no pre-installed database server**. `pytest -q` on a fresh checkout
+is the whole procedure after `pip install -r requirements-dev.txt`:
 
 * `TEST_DATABASE_URL=postgresql+psycopg://.../clawhunt_2181 pytest` uses an
-  existing server.
-* Without it, `pgserver` starts a temporary PostgreSQL 16 cluster and creates
-  the dedicated database `clawhunt_2181`; the schema is built by
-  `alembic upgrade head`, and a drift test compares the live schema with the
-  SQLAlchemy metadata (`compare_metadata`).
+  existing server, if you prefer to point at one.
+* Without it, the `pgserver` wheel (listed in `requirements-dev.txt` for Linux)
+  **ships the PostgreSQL 16 binaries inside the package** — nothing is
+  downloaded at run time. It initialises a throw-away cluster in a temporary
+  directory, talks to it over a local socket, creates the database
+  `clawhunt_2181`, runs `alembic upgrade head` to build the schema, and removes
+  the cluster when the session ends.
+* A session-wide socket guard (`tests/conftest.py::no_external_network`) makes
+  any non-loopback TCP connection raise, so an accidental outbound call fails
+  the suite instead of passing silently; `test_the_suite_blocks_outbound_network`
+  asserts the guard is live. Only loopback and unix sockets are allowed.
+
+The schema is built by the migration itself, and a drift test compares the live
+schema with the SQLAlchemy metadata (`compare_metadata`).
 
 Acceptance-criteria mapping:
 
@@ -234,6 +252,10 @@ delivered OpenAPI snippet cannot silently drift.
 * **Money** is not handled by this ticket; no monetary columns exist.
 * **Dependencies on other tickets:** none — this module is self-contained, so
   no interface stub is required.
-* **Production checklist:** set `MAP_CURSOR_SECRET`, keep `MAP_DEBUG=false`
-  (the default), point `REDIS_URL` at the platform Redis, and run
+* **Secrets come only from the environment.** No credential or signing key has
+  a default value in the repository; a missing `DATABASE_URL` /
+  `MAP_CURSOR_SECRET` stops the process at startup.
+* **Production checklist:** set `DATABASE_URL`, set `MAP_CURSOR_SECRET` to a
+  long random value, keep `MAP_DEBUG=false` (the default; the debug routes do
+  not exist in that case), point `REDIS_URL` at the platform Redis, and run
   `alembic upgrade head` as part of the deploy.

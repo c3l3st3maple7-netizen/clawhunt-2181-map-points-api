@@ -1,5 +1,6 @@
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial member-map schema
 == healthz
 {"status":"ok","database":"ok","cache":"memory"}
 == street dictionary
@@ -9,10 +10,10 @@ INFO  [alembic.runtime.migration] Will assume transactional DDL.
 == points filtered by industry_tags=SaaS (different cache key)
 {"items": [{"street_code": "S004", "street_name": "样例四路", "lat": 37.5665, "lng": 126.978, "enterprise_count": 1, "resource_count": 2}], "truncated": false}
 == enterprises of S004 (page 1)
-{"items": [{"id": "60ee60c0-d352-4c3b-a8ce-cbd31f637176", "short_name": "样例庚企业", "logo_url": "https://img.example.invalid/083c5179-9895-4551-9283-3ea625fdf55d.png", "industry_tags": ["软件"], "member_level": "premium", "verified": true, "resource_count": 2}, {"id": "16117661-33db-4b22-aece-442c6ec424fa", "short_name": "样例辛企业", "logo_url": "https://img.example.invalid/dc341164-c9b2-4779-bc4e-40f8df2e2113.png", "industry_tags": ["软件", "咨询"], "member_level": "plus", "verified": false, "resource_count": 1}], "next_cursor": null}
+{"items": [{"id": "96fb10b1-4b74-44c9-bde3-49a6fa1b714f", "short_name": "样例庚企业", "logo_url": "https://img.example.invalid/abbe5c3a-5271-43b6-a261-4ef8b3711837.png", "industry_tags": ["软件"], "member_level": "premium", "verified": true, "resource_count": 2}, {"id": "13e43f3d-563e-41d0-9043-29667a7e9582", "short_name": "样例辛企业", "logo_url": "https://img.example.invalid/e7dbcc20-0fa7-4ddf-b841-c291de16cb6b.png", "industry_tags": ["软件", "咨询"], "member_level": "plus", "verified": false, "resource_count": 1}], "next_cursor": null}
 fields: ['id', 'industry_tags', 'logo_url', 'member_level', 'resource_count', 'short_name', 'verified']
 == bbox span over 2 degrees
 status=422 {"detail":"BBOX_TOO_LARGE","message":"bbox span must not exceed 2.0 degrees of longitude on either axis"}
 == cache stats
-{"backend":"memory","hits":0,"misses":2,"keys":["points:v1:26f3736a25400af9e73a7f09032ecf96a520dfa05d33301df04e3da3027a1820","points:v1:97c4dc617710d035a6720f2b90b8099b21df2149c8864dccd49d31bfecb609b8"],"ttl_seconds":300}
+{"backend":"memory","hits":0,"misses":2,"entries":2,"ttl_seconds":300}
 SMOKE: PASS

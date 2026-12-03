@@ -10,12 +10,12 @@
 
 | 항목 | 결과 |
 | --- | --- |
-| 테스트 | **170 passed**, 0 failed (클린룸 venv, 실제 PostgreSQL **16.2**, 전용 클러스터, 실제 Redis 6.2) · Redis 미기동 시 164 passed + 6 skipped |
+| 테스트 | **175 passed**, 0 failed (클린룸 venv, 실제 PostgreSQL **16.2**, 전용 클러스터, 실제 Redis 6.2) · Redis 미기동 시 169 passed + 6 skipped |
 | 실행 시간 | 124.81 s (PG 기동·Alembic 마이그레이션 포함) |
 | 정적 검사 | `ruff check` 통과 · `ruff format --check` 32 files clean · `mypy app` Success (15 files) |
 | DB 검증 | Alembic `upgrade → check(무변경) → downgrade → upgrade` PASS, 모델↔마이그레이션 drift 0 |
 | 실 HTTP | uvicorn + 실제 PG16.2로 3개 엔드포인트·422·캐시 카운터 스모크 PASS |
-| 산출물 | 3개 API, 5분 캐시(Redis/인메모리), pytest 170개, OpenAPI(yaml/json), README, QA 리포트 |
+| 산출물 | 3개 API, 5분 캐시(Redis/인메모리), pytest 175개, OpenAPI(yaml/json), README, QA 리포트 |
 
 실측 환경: 로컬 PostgreSQL **16.2** (pgserver 번들), 전용 데이터 디렉터리
 `/workspace/bounty-work/.pg2181-recheck`, 전용 포트 **55442**, 전용 DB
@@ -150,12 +150,29 @@ Round 1 종료 시 114 tests passed.
 
 Round 5 종료 시 **170 passed** (Redis 미기동 시 164 passed + 6 skipped), ruff/mypy 통과.
 
+### Round 6 — ClawHunt 사전검사(precheck) 지적 대응 (2026-12-04 00:40~01:05 KST)
+
+제출 전 플랫폼 사전검사(`POST /api/v1/problems/2181/solution/precheck`, dry-run)가 두 가지를
+지적해 납품 전에 고쳤습니다. 제출은 하지 않았고, 코드·문서·테스트만 보강했습니다.
+
+| 지적 | 실제 상태 | 조치 |
+|---|---|---|
+| `critic:safety` — 디버그 엔드포인트가 캐시 키(=다른 호출자의 bbox·필터)를 노출하고 삭제까지 허용, `MAP_CURSOR_SECRET`에 하드코딩 기본값이 있어 "비밀은 환경변수에서만" 규약 위반 | 지적이 타당했습니다. 기본값이 꺼져 있어도 경로가 존재했고, `stats()`가 키 원문을 반환했으며, 커서 서명 키에 저장소에 있는 기본값이 있었습니다 | ① `MAP_DEBUG=true`일 때만 디버그 라우터를 **등록**(아니면 경로 자체가 없고 OpenAPI에도 없음) ② 카운터는 `entries` 개수만 반환하고 **키 원문 제거** ③ 캐시 삭제는 `X-Debug-Token` 헤더가 `MAP_DEBUG_TOKEN`과 일치해야만 허용(아니면 403) ④ `DATABASE_URL`·`MAP_CURSOR_SECRET`(16자 이상)에서 **코드 기본값을 완전히 제거**하고 없으면 기동 실패, `MAP_DEBUG=true`면 `MAP_DEBUG_TOKEN` 필수 |
+| `critic:reproducibility` — 표준 `pytest -q`가 살아있는 PostgreSQL을 요구해 "결정적 오프라인 테스트" 주장과 모순, DB 출처가 모호 | `pgserver` 휠이 PG16 바이너리를 **내장**하고 있어 네트워크가 필요 없지만, README가 그 사실과 대체 경로를 충분히 설명하지 못했습니다 | ① README 5장에 오프라인 재현 절차를 명시(내장 바이너리·임시 클러스터·unix socket·종료 시 삭제, `TEST_DATABASE_URL` 대체 경로) ② 세션 전역 **소켓 가드**를 conftest에 추가해 비루프백 TCP 연결은 즉시 실패 ③ 그 가드가 살아 있음을 확인하는 테스트 추가 |
+| (부수) `scripts/export_openapi.py`가 이제 환경변수를 요구 | 문서 생성기는 런타임 비밀이 필요 없지만, 임의 기본값을 되살리면 위 지적이 반복됩니다 | 스크립트가 필요한 두 변수와 실행 예시를 명확히 안내하고 종료, README 명령에도 반영 |
+
+추가된 테스트 5개: 디버그 카운터에 키 원문이 없음, 토큰 없는 삭제는 403, 프로덕션 앱에 디버그
+경로·OpenAPI 항목이 없음, `Settings.from_env`의 필수 비밀 검증, 소켓 가드 동작 확인.
+
+최종 상태: **175 passed** (Redis 미기동 시 169 passed + 6 skipped), ruff/ruff format/mypy 통과,
+실제 PG 16.2에서 `upgrade → downgrade → upgrade` PASS, uvicorn 스모크 PASS.
+
 ---
 
 ## 3. 실측 명령과 출력 (요약)
 
 ```
-$ python -m pytest -v
+$ python -m pytest -v          # Round 5 시점 기록; Round 6 이후 전문은 docs/test-results.txt (175 passed)
 ... 170 passed, 1 warning in 124.81s (0:02:04)
 
 $ ruff check app tests alembic scripts && ruff format --check app tests alembic scripts && mypy app
@@ -208,7 +225,7 @@ SMOKE: PASS
 app/            config, db, models, schemas, cache, cursor, geo, filters, errors,
                 services/points.py, services/enterprises.py, routers/mini_map.py, main.py, seed.py
 alembic/        env.py + versions/0001_initial.py
-tests/          170 tests (bbox, aggregation, enterprise cards, cache, cache backends,
+tests/          175 tests (bbox, aggregation, enterprise cards, cache, cache backends,
                 dictionary, infra, units, adversarial, spec contract, real Redis)
 scripts/        export_openapi.py, pg_roundtrip.py, live_smoke.sh
 docs/           openapi.yaml, openapi.json, test-results.txt, pg-roundtrip.txt,

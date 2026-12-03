@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
+import pytest
 from sqlalchemy import event, text
 
 from tests.factories import add_enterprise, add_resource, add_street
@@ -160,13 +161,15 @@ def test_openapi_documents_all_three_endpoints(client):
     }
 
 
-def test_docs_openapi_snapshot_matches_the_application():
+def test_docs_openapi_snapshot_matches_the_application(settings, session_factory, cache, clock):
     """The shipped docs/openapi.* must describe this application.
 
     Compares structure (paths, operations, parameter names, schema fields)
     rather than byte-for-byte, so a newer FastAPI/OpenAPI minor version does
-    not turn a valid delivery into a failure.
+    not turn a valid delivery into a failure. The snapshot documents the
+    production shape, i.e. without the MAP_DEBUG routes.
     """
+    import dataclasses
     import json
     from pathlib import Path
 
@@ -174,7 +177,13 @@ def test_docs_openapi_snapshot_matches_the_application():
 
     snapshot_path = Path(__file__).resolve().parents[1] / "docs" / "openapi.json"
     snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
-    live = create_app().openapi()
+    live = create_app(
+        dataclasses.replace(settings, debug=False),
+        session_factory=session_factory,
+        cache=cache,
+        clock=clock,
+    ).openapi()
+    assert "/_debug/cache" not in live["paths"]
 
     assert set(snapshot["paths"]) == set(live["paths"])
     for path, operations in live["paths"].items():
@@ -223,3 +232,68 @@ def test_migrations_match_models(engine):
         )
         diff = compare_metadata(context, Base.metadata)
     assert diff == [], diff
+
+
+def test_the_suite_blocks_outbound_network():
+    """The socket guard installed by conftest is active for the whole run."""
+    import socket
+
+    with pytest.raises(RuntimeError, match="outbound network is disabled"):
+        socket.create_connection(("203.0.113.1", 80), timeout=0.1)
+
+
+def test_settings_require_database_url_and_cursor_secret(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("MAP_CURSOR_SECRET", raising=False)
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        Settings.from_env()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test/test")
+    with pytest.raises(ValueError, match="MAP_CURSOR_SECRET"):
+        Settings.from_env()
+
+    monkeypatch.setenv("MAP_CURSOR_SECRET", "short")
+    with pytest.raises(ValueError, match="at least 16"):
+        Settings.from_env().validate()
+
+    monkeypatch.setenv("MAP_CURSOR_SECRET", "a-long-enough-cursor-secret")
+    loaded = Settings.from_env()
+    assert loaded.database_url == "postgresql+psycopg://test/test"
+    assert loaded.debug is False
+
+
+def test_debug_requires_its_own_token(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://test/test")
+    monkeypatch.setenv("MAP_CURSOR_SECRET", "a-long-enough-cursor-secret")
+    monkeypatch.setenv("MAP_DEBUG", "true")
+    monkeypatch.delenv("MAP_DEBUG_TOKEN", raising=False)
+    with pytest.raises(ValueError, match="MAP_DEBUG_TOKEN"):
+        Settings.from_env().validate()
+
+
+def test_production_app_has_no_debug_routes(settings, session_factory, cache, clock):
+    import dataclasses
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    production = create_app(
+        dataclasses.replace(settings, debug=False),
+        session_factory=session_factory,
+        cache=cache,
+        clock=clock,
+    )
+    with TestClient(production) as client:
+        assert client.get("/_debug/cache").status_code == 404
+        assert (
+            client.delete(
+                "/_debug/cache", headers={"X-Debug-Token": "test-debug-token"}
+            ).status_code
+            == 404
+        )
+        assert "/_debug/cache" not in client.get("/openapi.json").json()["paths"]

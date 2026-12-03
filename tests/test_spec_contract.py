@@ -136,11 +136,13 @@ def test_dictionary_is_a_plain_array_as_the_ticket_returns(client, db):
 
 
 def test_the_300_point_cap_cannot_be_configured_upward():
-    Settings(max_points=300).validate()
-    Settings(max_points=50).validate()
+    secret = "test-cursor-secret-0123456789"
+    db = "postgresql+psycopg://test/test"
+    Settings(max_points=300, cursor_secret=secret, database_url=db).validate()
+    Settings(max_points=50, cursor_secret=secret, database_url=db).validate()
     for invalid in (0, 301, 10_000):
         with pytest.raises(ValueError):
-            Settings(max_points=invalid).validate()
+            Settings(max_points=invalid, cursor_secret=secret, database_url=db).validate()
 
 
 def test_page_size_ceiling_comes_from_configuration(

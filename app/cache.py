@@ -78,12 +78,14 @@ class InMemoryTTLCache:
             self._data.clear()
 
     def stats(self) -> dict[str, Any]:
+        # Deliberately returns no key material: cache keys derive from the caller's
+        # bbox and filters, so listing them would echo other callers' parameters.
         with self._lock:
             return {
                 "backend": self.backend_name,
                 "hits": self.hits,
                 "misses": self.misses,
-                "keys": list(self._data.keys()),
+                "entries": len(self._data),
                 "ttl_seconds": self.ttl,
             }
 
@@ -133,11 +135,11 @@ class RedisTTLCache:
             pass
 
     def stats(self) -> dict[str, Any]:
-        keys: list[str] = []
+        entries = 0
         try:
-            for key in self.client.scan_iter(match=f"{self.prefix}*", count=100):
-                keys.append(key.decode() if isinstance(key, bytes) else str(key))
-                if len(keys) >= 100:
+            for _ in self.client.scan_iter(match=f"{self.prefix}*", count=100):
+                entries += 1
+                if entries >= 10_000:
                     break
         except Exception:  # pragma: no cover
             pass
@@ -145,7 +147,7 @@ class RedisTTLCache:
             "backend": self.backend_name,
             "hits": self.hits,
             "misses": self.misses,
-            "keys": keys,
+            "entries": entries,
             "ttl_seconds": self.ttl,
         }
 

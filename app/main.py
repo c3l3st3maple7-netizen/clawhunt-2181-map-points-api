@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -80,22 +81,31 @@ def create_app(
             },
         )
 
-    debug_router = APIRouter(prefix="/_debug", tags=["debug"])
+    if settings.debug:
+        # The debug routes are not registered at all unless MAP_DEBUG=true, so a
+        # production deployment has no such paths to probe. The read-only route
+        # returns counters only (never cache key material); clearing the cache is
+        # destructive and additionally needs the MAP_DEBUG_TOKEN header.
+        debug_router = APIRouter(prefix="/_debug", tags=["debug"])
 
-    def require_debug(request: Request) -> None:
-        if not request.app.state.settings.debug:
-            raise ApiError(404, "NOT_FOUND", "debug endpoints are disabled")
+        def require_debug_token(request: Request) -> None:
+            supplied = request.headers.get("X-Debug-Token", "")
+            expected = request.app.state.settings.debug_token
+            if not expected or not secrets.compare_digest(supplied, expected):
+                raise ApiError(
+                    403, "DEBUG_TOKEN_REQUIRED", "a valid X-Debug-Token header is required"
+                )
 
-    @debug_router.get("/cache")
-    def cache_state(request: Request, _: None = Depends(require_debug)) -> dict[str, Any]:
-        return cache.stats()
+        @debug_router.get("/cache")
+        def cache_state() -> dict[str, Any]:
+            return cache.stats()
 
-    @debug_router.delete("/cache")
-    def cache_clear(request: Request, _: None = Depends(require_debug)) -> dict[str, str]:
-        cache.clear()
-        return {"status": "cleared"}
+        @debug_router.delete("/cache")
+        def cache_clear(_: None = Depends(require_debug_token)) -> dict[str, str]:
+            cache.clear()
+            return {"status": "cleared"}
 
-    app.include_router(debug_router)
+        app.include_router(debug_router)
 
     @app.get("/healthz", tags=["ops"])
     def healthz(session: Session = Depends(get_session)) -> dict[str, str]:
@@ -105,4 +115,19 @@ def create_app(
     return app
 
 
-app = create_app()
+_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> Any:
+    """Build the ASGI application lazily, so importing this module needs no configuration.
+
+    ``uvicorn app.main:app`` still resolves the attribute; the settings (and therefore
+    DATABASE_URL / MAP_CURSOR_SECRET) are read at that point, and a missing variable
+    fails at startup with an explicit message instead of a hard-coded default.
+    """
+    global _app
+    if name == "app":
+        if _app is None:
+            _app = create_app()
+        return _app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -61,6 +61,35 @@ class MonotonicClock:
         self.value += seconds
 
 
+@pytest.fixture(scope="session", autouse=True)
+def no_external_network() -> Iterator[None]:
+    """Prove the suite is offline: any non-loopback TCP connection raises.
+
+    The ``pgserver`` wheel bundles the PostgreSQL 16 binaries and talks to them over a
+    local socket, so the whole run needs no network at all. The guard is installed
+    before any test (and before the temporary cluster starts) and is asserted by
+    ``tests/test_infra.py::test_the_suite_blocks_outbound_network``.
+    """
+    import socket
+
+    real_connect = socket.socket.connect
+    loopback = {"127.0.0.1", "::1", "localhost", "0.0.0.0", "::"}
+
+    def guarded(self: socket.socket, address: Any) -> Any:
+        if self.family == socket.AF_UNIX:
+            return real_connect(self, address)
+        host = address[0] if isinstance(address, tuple) else address
+        if isinstance(host, str) and (host in loopback or host.startswith("127.")):
+            return real_connect(self, address)
+        raise RuntimeError(f"outbound network is disabled during the test suite: {address!r}")
+
+    socket.socket.connect = guarded  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        socket.socket.connect = real_connect  # type: ignore[method-assign]
+
+
 def _pg_url_from_server(server: Any) -> str:
     uri = server.get_uri()
     if uri.startswith("postgresql://"):
@@ -168,7 +197,13 @@ def cache_clock() -> MonotonicClock:
 
 @pytest.fixture()
 def settings(migrated_url: str) -> Settings:
-    return Settings(database_url=migrated_url, debug=True, cache_ttl_seconds=300)
+    return Settings(
+        database_url=migrated_url,
+        debug=True,
+        cache_ttl_seconds=300,
+        cursor_secret="test-cursor-secret-0123456789",
+        debug_token="test-debug-token",
+    )
 
 
 @pytest.fixture()

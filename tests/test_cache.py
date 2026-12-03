@@ -12,6 +12,9 @@ def get_points(client, bbox: str, **params):
     return client.get(POINTS, params={"bbox": bbox, **params})
 
 
+DEBUG_TOKEN = {"X-Debug-Token": "test-debug-token"}
+
+
 def stats(client) -> dict:
     return client.get(DEBUG).json()
 
@@ -33,7 +36,7 @@ def test_identical_request_is_served_from_cache(client, db, db_now):
     state = stats(client)
     assert state["misses"] == 1
     assert state["hits"] == 1
-    assert len(state["keys"]) == 1
+    assert state["entries"] == 1
 
 
 def test_viewport_inside_same_grid_cell_reuses_the_tile(client, db, db_now):
@@ -77,7 +80,7 @@ def test_filter_combinations_get_distinct_keys(client, db, db_now):
     assert supply["items"][0]["street_code"] == "S001"
     assert demand["items"][0]["street_code"] == "S002"
     assert service["items"][0]["street_code"] == "S002"
-    assert len(stats(client)["keys"]) == 3
+    assert stats(client)["entries"] == 3
 
 
 def test_type_and_category_values_cannot_collide(client, db, db_now):
@@ -92,7 +95,7 @@ def test_type_and_category_values_cannot_collide(client, db, db_now):
     second = get_points(client, bbox, type="B", category="A").json()
     assert first["items"][0]["resource_count"] == 1
     assert second["items"][0]["resource_count"] == 1
-    assert len(stats(client)["keys"]) == 2
+    assert stats(client)["entries"] == 2
 
 
 def test_tags_are_order_and_duplicate_insensitive(client, db, db_now):
@@ -102,7 +105,7 @@ def test_tags_are_order_and_duplicate_insensitive(client, db, db_now):
     get_points(client, bbox, industry_tags="财税,会议,财税")
     state = stats(client)
     assert state["hits"] == 1
-    assert len(state["keys"]) == 1
+    assert state["entries"] == 1
 
 
 def test_cache_expires_after_exactly_five_minutes(client, db, db_now, cache_clock):
@@ -137,11 +140,26 @@ def test_clear_endpoint_invalidates_every_key(client, db, db_now):
     seed_street(db, db_now)
     bbox = "121.40,31.20,121.50,31.30"
     get_points(client, bbox)
-    assert stats(client)["keys"]
-    assert client.delete(DEBUG).status_code == 200
-    assert stats(client)["keys"] == []
+    assert stats(client)["entries"] == 1
+    # destructive route: no token -> refused, wrong token -> refused
+    assert client.delete(DEBUG).status_code == 403
+    assert client.delete(DEBUG, headers={"X-Debug-Token": "nope"}).status_code == 403
+    assert stats(client)["entries"] == 1
+    assert client.delete(DEBUG, headers=DEBUG_TOKEN).status_code == 200
+    assert stats(client)["entries"] == 0
     get_points(client, bbox)
     assert stats(client)["misses"] == 2
+
+
+def test_cache_stats_never_expose_key_material(client, db, db_now):
+    """The counters must not echo the caller's bbox/filters back as cache keys."""
+    seed_street(db, db_now)
+    bbox = "121.40,31.20,121.50,31.30"
+    get_points(client, bbox, industry_tags="secretish")
+    body = client.get(DEBUG).text
+    assert "secretish" not in body
+    assert "121.4" not in body
+    assert set(stats(client)) == {"backend", "hits", "misses", "entries", "ttl_seconds"}
 
 
 def test_debug_endpoints_can_be_disabled(settings, session_factory, cache, clock):
@@ -150,14 +168,16 @@ def test_debug_endpoints_can_be_disabled(settings, session_factory, cache, clock
     from app.main import create_app
 
     locked = create_app(
-        settings.__class__(database_url=settings.database_url, debug=False),
+        settings.__class__(
+            database_url=settings.database_url, debug=False, cursor_secret=settings.cursor_secret
+        ),
         session_factory=session_factory,
         cache=cache,
         clock=clock,
     )
     with TestClient(locked) as client:
         assert client.get(DEBUG).status_code == 404
-        assert client.delete(DEBUG).status_code == 404
+        assert client.delete(DEBUG, headers=DEBUG_TOKEN).status_code == 404
 
 
 def test_negative_zero_and_zero_snap_to_one_tile():

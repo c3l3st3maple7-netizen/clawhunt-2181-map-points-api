@@ -9,6 +9,7 @@ BASE="http://127.0.0.1:${PORT}"
 # The debug counters are off by default (production-safe); the smoke test needs
 # them to show that the second request was served from cache.
 export MAP_DEBUG="${MAP_DEBUG:-true}"
+export MAP_DEBUG_TOKEN="${MAP_DEBUG_TOKEN:-smoke-test-debug-token}"
 
 python -m alembic upgrade head >/dev/null
 python -m app.seed >/dev/null
