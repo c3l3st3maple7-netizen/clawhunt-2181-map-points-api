@@ -185,7 +185,8 @@ stores no vectors, so no extension is enabled.
 ## 5. Tests
 
 ```bash
-pytest -q                      # 175 tests (169 when no live Redis is configured)
+pytest -q                      # 169 passed + 6 skipped (no Redis server configured)
+TEST_REDIS_URL=redis://127.0.0.1:6379/0 pytest -q   # 175 passed (adds 6 Redis integration tests)
 ruff check app tests alembic   # lint
 ruff format --check app tests alembic
 mypy app                       # types
